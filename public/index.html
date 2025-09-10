@@ -123,6 +123,12 @@
       if (!teamName) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a team name first.'; return; }
       socket.emit('requestHint', teamName);
     });
+      // Show Easy level profile immediately on page load
+    profileInfo.innerHTML = `
+      <li>Name: Rahul Dev Sharma</li>
+      <li>Pet: Bruno</li>
+      <li>Birth Year: 2003</li>
+    `;
   </script>
 </body>
 </html>
