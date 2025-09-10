@@ -20,18 +20,22 @@
   <div class="wrap">
     <section class="card">
       <h2>🔐 Password Cracking Race</h2>
-      <input id="team-name" placeholder="Team name" />
+      <div style="display:flex; gap:8px; margin-bottom:10px;">
+        <input id="team-name" placeholder="Team name" />
+        <button id="enter-btn">Enter</button>
+      </div>
+
       <div style="margin-top:10px;">
         <ul id="profile-info"></ul>
       </div>
 
       <div style="margin-top:10px; display:flex; gap:8px;">
-        <input id="guess" placeholder="Enter password guess" />
-        <button id="check-btn">Crack Password</button>
+        <input id="guess" placeholder="Enter password guess" disabled />
+        <button id="check-btn" disabled>Crack Password</button>
       </div>
 
       <div style="margin-top:8px; display:flex; gap:8px;">
-        <button id="hint-btn" class="secondary">Show Hint</button>
+        <button id="hint-btn" class="secondary" disabled>Show Hint</button>
       </div>
 
       <div class="result" id="result"></div>
@@ -50,6 +54,7 @@
     let teamName = '';
 
     const teamEl = document.getElementById('team-name');
+    const enterBtn = document.getElementById('enter-btn');
     const guessEl = document.getElementById('guess');
     const checkBtn = document.getElementById('check-btn');
     const hintBtn = document.getElementById('hint-btn');
@@ -58,7 +63,33 @@
     const scoreboardEl = document.getElementById('scoreboard');
     const announcements = document.getElementById('announcements');
 
-    // when server sends current profile for the team
+    // ----------------------
+    // 1️⃣ Handle team entry
+    // ----------------------
+    enterBtn.addEventListener('click', () => {
+      const entered = teamEl.value.trim();
+      if (!entered) {
+        resultEl.style.color = 'orange';
+        resultEl.textContent = '⚠️ Please enter a team name first.';
+        return;
+      }
+      teamName = entered;
+      teamEl.disabled = true;
+      enterBtn.disabled = true;
+
+      // Enable other controls after team joins
+      guessEl.disabled = false;
+      checkBtn.disabled = false;
+      hintBtn.disabled = false;
+
+      socket.emit('join', teamName);
+      resultEl.style.color = 'lightgreen';
+      resultEl.textContent = `✅ Team "${teamName}" joined! Start guessing.`;
+    });
+
+    // ----------------------
+    // 2️⃣ Socket event handlers
+    // ----------------------
     socket.on('profile', (data) => {
       profileInfo.innerHTML = '';
       if (data && data.profile) {
@@ -70,7 +101,6 @@
 
     socket.on('correct', (data) => {
       resultEl.style.color = 'lime'; resultEl.textContent = '✅ Password cracked!';
-      // show next profile (if any)
       profileInfo.innerHTML = '';
       if (data.profile) {
         data.profile.forEach(it => {
@@ -105,30 +135,28 @@
       resultEl.textContent = `Hint: starts with "${h.first}", length ${h.len}, contains: ${h.charset.join(', ')}`;
     });
 
+    // ----------------------
+    // 3️⃣ Handle guesses
+    // ----------------------
     checkBtn.addEventListener('click', () => {
-      if (!teamName) {
-        teamName = teamEl.value.trim();
-        if (!teamName) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a team name first.'; return; }
-        teamEl.disabled = true;
-        socket.emit('join', teamName);
-      }
+      if (!teamName) return;
+
       const guess = guessEl.value.trim();
       if (!guess) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a guess.'; return; }
+
       socket.emit('guess', { teamName, guess });
+      guessEl.value = '';
     });
 
     guessEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') checkBtn.click(); });
 
+    // ----------------------
+    // 4️⃣ Request hint
+    // ----------------------
     hintBtn.addEventListener('click', () => {
-      if (!teamName) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a team name first.'; return; }
+      if (!teamName) return;
       socket.emit('requestHint', teamName);
     });
-      // Show Easy level profile immediately on page load
-    profileInfo.innerHTML = `
-      <li>Name: Rahul Dev Sharma</li>
-      <li>Pet: Bruno</li>
-      <li>Birth Year: 2003</li>
-    `;
   </script>
 </body>
 </html>
