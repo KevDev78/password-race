@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Password Cracking Race</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f1115; color: #e9eef6; margin: 0; padding: 24px; }
+    .wrap { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; max-width: 1100px; margin: 0 auto; }
+    .card { background: #16181c; padding: 14px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.6); }
+    input, button { padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06); background: #0c0e10; color: #e9eef6; }
+    button { cursor: pointer; font-weight:700; background:#4caf50; color:#04110a; border:none; }
+    .secondary { background:transparent; border:1px solid rgba(255,255,255,0.06); color:#bfc6d1; }
+    ul { padding-left: 18px; color:#bfc6d1; }
+    li { margin-bottom: 6px; }
+    .result { margin-top: 10px; min-height: 22px; font-weight:700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="card">
+      <h2>🔐 Password Cracking Race</h2>
+      <input id="team-name" placeholder="Team name" />
+      <div style="margin-top:10px;">
+        <ul id="profile-info"></ul>
+      </div>
+
+      <div style="margin-top:10px; display:flex; gap:8px;">
+        <input id="guess" placeholder="Enter password guess" />
+        <button id="check-btn">Crack Password</button>
+      </div>
+
+      <div style="margin-top:8px; display:flex; gap:8px;">
+        <button id="hint-btn" class="secondary">Show Hint</button>
+      </div>
+
+      <div class="result" id="result"></div>
+    </section>
+
+    <aside class="card">
+      <h3>🏆 Scoreboard</h3>
+      <ul id="scoreboard"></ul>
+      <div id="announcements" style="margin-top:10px; color:#ffd700;"></div>
+    </aside>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let teamName = '';
+
+    const teamEl = document.getElementById('team-name');
+    const guessEl = document.getElementById('guess');
+    const checkBtn = document.getElementById('check-btn');
+    const hintBtn = document.getElementById('hint-btn');
+    const resultEl = document.getElementById('result');
+    const profileInfo = document.getElementById('profile-info');
+    const scoreboardEl = document.getElementById('scoreboard');
+    const announcements = document.getElementById('announcements');
+
+    // when server sends current profile for the team
+    socket.on('profile', (data) => {
+      profileInfo.innerHTML = '';
+      if (data && data.profile) {
+        data.profile.forEach(it => {
+          const li = document.createElement('li'); li.textContent = it; profileInfo.appendChild(li);
+        });
+      }
+    });
+
+    socket.on('correct', (data) => {
+      resultEl.style.color = 'lime'; resultEl.textContent = '✅ Password cracked!';
+      // show next profile (if any)
+      profileInfo.innerHTML = '';
+      if (data.profile) {
+        data.profile.forEach(it => {
+          const li = document.createElement('li'); li.textContent = it; profileInfo.appendChild(li);
+        });
+      } else {
+        resultEl.textContent += ' 🎉 All levels completed!';
+      }
+    });
+
+    socket.on('wrong', () => {
+      resultEl.style.color = '#ff6b6b'; resultEl.textContent = '❌ Wrong — try again.';
+    });
+
+    socket.on('scoreboard', (scores) => {
+      scoreboardEl.innerHTML = '';
+      Object.entries(scores).sort((a,b) => b[1]-a[1]).forEach(([team, pts]) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<strong>${team}</strong><span style="float:right">${pts} pts</span>`;
+        scoreboardEl.appendChild(li);
+      });
+    });
+
+    socket.on('announcement', (msg) => {
+      announcements.textContent = msg;
+      setTimeout(()=> announcements.textContent = '', 6000);
+    });
+
+    socket.on('hint', (h) => {
+      if (!h) { resultEl.textContent = 'No hint available.'; return; }
+      resultEl.style.color = 'lightblue';
+      resultEl.textContent = `Hint: starts with "${h.first}", length ${h.len}, contains: ${h.charset.join(', ')}`;
+    });
+
+    checkBtn.addEventListener('click', () => {
+      if (!teamName) {
+        teamName = teamEl.value.trim();
+        if (!teamName) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a team name first.'; return; }
+        teamEl.disabled = true;
+        socket.emit('join', teamName);
+      }
+      const guess = guessEl.value.trim();
+      if (!guess) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a guess.'; return; }
+      socket.emit('guess', { teamName, guess });
+    });
+
+    guessEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') checkBtn.click(); });
+
+    hintBtn.addEventListener('click', () => {
+      if (!teamName) { resultEl.style.color='orange'; resultEl.textContent = 'Enter a team name first.'; return; }
+      socket.emit('requestHint', teamName);
+    });
+  </script>
+</body>
+</html>
